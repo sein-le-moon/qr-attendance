@@ -226,7 +226,8 @@
     callApi('registerMember', [{ name: name, type: type, target: target}]).then(function (r) {
       loading(false);
       if (!r.sheetName) { window.alert('서버(Code.gs)가 예전 버전입니다. 새 버전으로 배포해 주세요.'); }
-      showQr(r.name, r.label, r.qrText, (r.isNew ? '회원 등록 완료' : '기존 회원에 추가') + (r.sheetName ? ' · [' + r.sheetName + '] 시트 명단에 추가됨' : ''));
+      showQr(r.name, r.label, r.qrText, r.already ? '이미 등록된 회원 · QR 다시 받기 (명단 변화 없음)' :
+        (r.isNew ? '새 회원 등록' : '기존 회원에 이 ' + (r.type === 'edu' ? '교육' : '행사') + ' 추가') + (r.sheetName ? ' · [' + r.sheetName + '] 명단에 추가됨' : ''));
       var list = r.type === 'edu' ? init.courses : init.eventNames;
       if (list.indexOf(r.target) < 0) { list.push(r.target); setType(type); }
       $('mName').value = ''; $('mName').focus();
@@ -423,7 +424,7 @@
       chain = chain.then(function () {
         status('시트에 등록 중… ' + done + ' / ' + total + '명', done / total * 0.5);
         return callApi('registerMembers', [j]).then(function (r) {
-          r.items.forEach(function (it) { items.push({ name: it.name, text: it.qrText, label: r.label, target: r.target, isNew: it.isNew }); });
+          r.items.forEach(function (it) { items.push({ name: it.name, text: it.qrText, label: r.label, target: r.target, isNew: it.isNew, already: it.already }); });
           (r.skipped || []).forEach(function (s) { skipped.push(s); });
           added += r.added || 0;
           if (sheets.indexOf(r.sheetName) < 0) sheets.push(r.sheetName);
@@ -467,7 +468,8 @@
       $('bZip').classList.remove('hidden');
       status('완료! ' + items.length + '개 QR', 1);
       var nNew = items.filter(function (x) { return x.isNew; }).length;
-      $('bSummary').textContent = '새 회원 ' + nNew + '명 · 기존 회원 ' + (items.length - nNew) + '명 · 명단에 반영된 시트: ' + sheets.map(function (s) { return '[' + s + ']'; }).join(', ') +
+      var nAlready = items.filter(function (x) { return x.already; }).length;
+      $('bSummary').textContent = '새 회원 ' + nNew + '명 · 기존 회원에 추가 ' + (items.length - nNew - nAlready) + '명 · 이미 등록돼 QR만 다시 받음 ' + nAlready + '명 · 명단에 반영된 시트: ' + sheets.map(function (s) { return '[' + s + ']'; }).join(', ') +
         (items.length > 60 ? ' (미리보기는 60개까지만 표시)' : '');
       groups.forEach(function (g) {
         var list = g.type === 'edu' ? init.courses : init.eventNames;
