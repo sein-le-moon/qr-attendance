@@ -74,10 +74,7 @@
         <input id="mTarget" list="targetList" placeholder="예: XX교육 X기">
         <datalist id="targetList"></datalist>
         <div id="eduNote" class="muted" style="margin-top:6px">교육 QR은 매주 같은 QR을 씁니다. 과정마다 시트 1개에 회원은 줄, 주차는 칸(1주차, 2주차 …)으로 기록되고, 수업 날 첫 스캔 때 다음 주차 칸이 자동으로 생깁니다.</div>
-        <div id="eventExtra" class="hidden">
-          <label>행사 시작시각 (선택, 새 행사일 때만 적용. 비우면 지각 판정 없음)</label>
-          <input id="mStart" type="time">
-        </div>
+        <div class="muted" style="margin-top:6px">QR을 만들면 시트([교육 과정명] 또는 [행사 행사명])가 바로 만들어지고 명단에 추가됩니다. 시작시각·지각 기준은 그 시트 1행의 노란 칸(B1, D1)을 직접 고치면 됩니다.</div>
         <button class="btn full" onclick="register()">QR 만들기 (회원 시트에 자동 등록)</button>
       </div>
       <div class="card" style="text-align:center">
@@ -166,7 +163,12 @@
     if (!c.url || !c.key) return showConn(true);
     loading(true);
     callApi('getInitData').then(function (d) {
-      loading(false); init = d; showConn(false); setType(type); renderSheets();
+      loading(false);
+      if (!d || !d.sessions || !(d.version >= 4)) {
+        window.alert('서버(Code.gs)가 예전 버전입니다.\nApps Script에서 새 Code.gs를 붙여 넣고 [배포 → 배포 관리 → 연필 → 버전: 새 버전 → 배포]를 해 주세요.');
+        return;
+      }
+      init = d; showConn(false); setType(type); renderSheets();
     }).catch(function (e) { err(e); showConn(true); });
   }
 
@@ -188,7 +190,6 @@
     $('targetLabel').textContent = t === 'edu' ? '교육 과정명' : '행사명';
     $('mTarget').placeholder = t === 'edu' ? '예: XX교육 X기' : '예: 2026 송년회';
     $('eduNote').classList.toggle('hidden', t !== 'edu');
-    $('eventExtra').classList.toggle('hidden', t !== 'event');
     var opts = t === 'edu' ? init.courses : init.eventNames;
     $('targetList').innerHTML = opts.map(function (o) { return '<option value="' + esc(o) + '">'; }).join('');
   }
@@ -199,9 +200,10 @@
     if (!target) return window.alert(type === 'edu' ? '교육 과정명을 입력해 주세요.' : '행사명을 입력해 주세요.');
     if (/\|/.test(name + target)) return window.alert('이름과 과정/행사명에 | 기호는 쓸 수 없습니다.');
     loading(true);
-    callApi('registerMember', [{ name: name, type: type, target: target, startTime: $('mStart').value }]).then(function (r) {
+    callApi('registerMember', [{ name: name, type: type, target: target}]).then(function (r) {
       loading(false);
-      showQr(r.name, r.label, r.qrText, r.isNew ? '회원 시트에 새로 등록했습니다' : '기존 회원에 ' + r.label + '을(를) 추가했습니다');
+      if (!r.sheetName) { window.alert('서버(Code.gs)가 예전 버전입니다. 새 버전으로 배포해 주세요.'); }
+      showQr(r.name, r.label, r.qrText, (r.isNew ? '회원 등록 완료' : '기존 회원에 추가') + (r.sheetName ? ' · [' + r.sheetName + '] 시트 명단에 추가됨' : ''));
       var list = r.type === 'edu' ? init.courses : init.eventNames;
       if (list.indexOf(r.target) < 0) { list.push(r.target); setType(type); }
       $('mName').value = ''; $('mName').focus();
