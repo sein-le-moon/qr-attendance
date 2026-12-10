@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <meta name="robots" content="noindex">
-<title>QR 출결 관리자</title>
+<title>QR 만들기</title>
 <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
 <style>
   * { box-sizing: border-box; }
@@ -41,14 +41,14 @@
 <body>
 <div id="loading" class="hidden">처리 중…</div>
 <div class="wrap">
-  <h1>QR 출결 관리자</h1>
+  <h1>QR 만들기</h1>
 
   <div class="card hidden" id="connCard">
     <b>처음 한 번만 설정</b>
-    <div class="muted">구글 시트 [안내] 시트의 서버 주소와 관리자키를 붙여 넣으세요.</div>
+    <div class="muted">구글 시트 [안내] 시트의 서버 주소와 QR 만들기 키를 붙여 넣으세요.</div>
     <label>서버 주소 (…/exec)</label>
     <input id="apiUrl" placeholder="https://script.google.com/macros/s/…/exec">
-    <label>관리자키</label>
+    <label>QR 만들기 키</label>
     <input id="apiKey" type="password">
     <button class="btn full" onclick="saveConn()">저장하고 연결</button>
   </div>
@@ -57,7 +57,6 @@
     <div class="tabs">
       <button id="tab-make" class="on" onclick="tab('make')">QR 만들기</button>
       <button id="tab-members" onclick="tab('members')">회원 QR 다시 받기</button>
-      <button id="tab-status" onclick="tab('status')">출석 현황 · 마감</button>
     </div>
 
     <!-- QR 만들기 -->
@@ -98,29 +97,6 @@
       <div class="list" id="memberList"></div>
     </div>
 
-    <!-- 출석 현황 -->
-    <div id="pane-status" class="grid hidden">
-      <div class="card" style="flex:0 1 320px">
-        <b>출석부 시트</b>
-        <div id="sheetList"></div>
-      </div>
-      <div class="card">
-        <div id="stEmpty" class="muted">왼쪽에서 출석부를 고르세요.</div>
-        <div id="stBox" class="hidden">
-          <div class="row" style="align-items:center">
-            <b id="stTitle" style="font-size:18px"></b>
-            <div style="flex:0 0 auto">
-              <button class="btn gray" onclick="loadState(cur)">새로고침</button>
-              <button class="btn red" onclick="closeSheet()">마감</button>
-            </div>
-          </div>
-          <div class="muted" id="stInfo" style="margin:6px 0"></div>
-          <div id="stCounts" style="margin:8px 0"></div>
-          <table><thead><tr><th>회원</th><th>시간</th><th>출석</th><th></th></tr></thead><tbody id="stRows"></tbody></table>
-        </div>
-      </div>
-    </div>
-
     <div class="muted" style="text-align:center;margin-top:10px"><a href="#" onclick="showConn(true);return false;">연결 설정 바꾸기</a></div>
   </div>
 </div>
@@ -149,7 +125,7 @@
   function saveConn() {
     var u = $('apiUrl').value.trim(), k = $('apiKey').value.trim();
     if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(u)) return window.alert('서버 주소는 https://script.google.com/…/exec 형태여야 합니다.');
-    if (!k) return window.alert('관리자키를 입력해 주세요.');
+    if (!k) return window.alert('QR 만들기 키를 입력해 주세요.');
     localStorage.setItem('adminUrl', u); localStorage.setItem('adminKey', k);
     start();
   }
@@ -164,22 +140,21 @@
     loading(true);
     callApi('getInitData').then(function (d) {
       loading(false);
-      if (!d || !d.sessions || !(d.version >= 4)) {
+      if (!d || !(d.version >= 5)) {
         window.alert('서버(Code.gs)가 예전 버전입니다.\nApps Script에서 새 Code.gs를 붙여 넣고 [배포 → 배포 관리 → 연필 → 버전: 새 버전 → 배포]를 해 주세요.');
         return;
       }
-      init = d; showConn(false); setType(type); renderSheets();
+      init = d; showConn(false); setType(type);
     }).catch(function (e) { err(e); showConn(true); });
   }
 
   /* ---- 탭 ---- */
   function tab(t) {
-    ['make', 'members', 'status'].forEach(function (x) {
+    ['make', 'members'].forEach(function (x) {
       $('tab-' + x).classList.toggle('on', x === t);
       $('pane-' + x).classList.toggle('hidden', x !== t);
     });
     if (t === 'members') loadMembers();
-    if (t === 'status') callApi('getInitData').then(function (d) { init = d; renderSheets(); }).catch(err);
   }
 
   /* ---- QR 만들기 ---- */
@@ -266,64 +241,6 @@
       box.appendChild(d);
     });
     if (!box.children.length) box.innerHTML = '<div class="muted">회원이 없습니다.</div>';
-  }
-
-  /* ---- 출석 현황 ---- */
-  function renderSheets() {
-    var box = $('sheetList'); box.innerHTML = '';
-    if (init.courses.length) {
-      var h = document.createElement('div'); h.className = 'muted'; h.style.marginTop = '8px';
-      h.textContent = '오늘 교육 출석부 열기 (첫 스캔 전에 수동 출석이 필요할 때)';
-      box.appendChild(h);
-      init.courses.forEach(function (c) {
-        var b = document.createElement('span'); b.className = 'chip'; b.textContent = '+ ' + c + ' 오늘';
-        b.onclick = function () {
-          loading(true);
-          callApi('openToday', [c]).then(function (s) {
-            loading(false); cur = s.sid; renderState(s);
-            callApi('getInitData').then(function (d) { init = d; renderSheets(); });
-          }).catch(err);
-        };
-        box.appendChild(b);
-      });
-    }
-    init.sessions.forEach(function (x) {
-      var b = document.createElement('button'); b.className = 'sheetbtn'; b.textContent = x.label;
-      b.onclick = function () { loadState(x.id); };
-      box.appendChild(b);
-    });
-    if (!init.sessions.length && !init.courses.length) box.innerHTML = '<div class="muted" style="margin-top:8px">아직 출석부가 없습니다. 첫 스캔 때 자동으로 생깁니다.</div>';
-  }
-  function loadState(name) {
-    if (!name) return;
-    cur = name; loading(true);
-    callApi('getSessionState', [name]).then(function (s) { loading(false); renderState(s); }).catch(err);
-  }
-  function renderState(s) {
-    $('stEmpty').classList.add('hidden'); $('stBox').classList.remove('hidden');
-    $('stTitle').textContent = s.title;
-    $('stInfo').textContent = s.startTime ? ('시작 ' + s.startTime + ', ' + s.graceMin + '분 후부터 지각') : '지각 판정 없음';
-    var c = s.counts;
-    $('stCounts').innerHTML = '출석 <b>' + c['출석'] + '</b> · 지각 <b>' + c['지각'] + '</b> · 결석 <b>' + c['결석'] + '</b> · 미출석 <b>' + c['미출석'] + '</b>';
-    $('stRows').innerHTML = s.rows.map(function (r) {
-      var done = r.status === '출석' || r.status === '지각';
-      return '<tr><td>' + esc(r.name) + '</td><td>' + esc(r.time ? r.time.slice(0, 16) : '') + '</td>' +
-        '<td class="s-' + esc(r.status) + '">' + esc(r.status) + '</td>' +
-        '<td>' + (done ? '' : '<button class="mini" data-n="' + esc(r.name) + '">출석</button>') + '</td></tr>';
-    }).join('');
-    Array.prototype.forEach.call(document.querySelectorAll('#stRows button.mini'), function (b) {
-      b.onclick = function () {
-        var n = b.getAttribute('data-n');
-        if (!window.confirm(n + '님을 수동으로 출석 처리할까요?')) return;
-        loading(true);
-        callApi('manualCheckIn', [cur, n]).then(function () { loadState(cur); }).catch(err);
-      };
-    });
-  }
-  function closeSheet() {
-    if (!cur || !window.confirm($('stTitle').textContent + '\n아직 출석하지 않은 사람을 모두 "결석"으로 기록할까요?')) return;
-    loading(true);
-    callApi('closeSession', [cur]).then(function (r) { loading(false); renderState(r.state); window.alert(r.closed + '명 결석 처리했습니다.'); }).catch(err);
   }
 
   function esc(s) {
