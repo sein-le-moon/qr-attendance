@@ -1,270 +1,96 @@
 <!DOCTYPE html>
-<html>
+<html lang="ko">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<title>QR 출결</title>
+<title>QR 출석</title>
 <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; font-family: -apple-system, "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; background: #f4f5f7; color: #222; }
-  .wrap { max-width: 960px; margin: 0 auto; padding: 16px; }
-  h1 { font-size: 22px; margin: 4px 0 16px; }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 24px; margin: 4px 0 12px; text-align: center; }
   .card { background: #fff; border-radius: 12px; padding: 16px; margin-bottom: 14px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
-  .seg { display: flex; gap: 8px; margin-bottom: 14px; }
-  .seg button { flex: 1; padding: 16px; font-size: 18px; border: 2px solid #ccd; background: #fff; border-radius: 10px; }
-  .seg button.on { border-color: #2f6fed; background: #2f6fed; color: #fff; font-weight: bold; }
   label { display: block; font-size: 14px; color: #555; margin: 10px 0 4px; }
-  input, select { width: 100%; padding: 12px; font-size: 18px; border: 1px solid #ccd; border-radius: 8px; }
-  .row { display: flex; gap: 10px; }
-  .row > div { flex: 1; }
-  .btn { padding: 14px 18px; font-size: 17px; border: 0; border-radius: 10px; background: #2f6fed; color: #fff; cursor: pointer; }
-  .btn.gray { background: #e6e8ec; color: #333; }
-  .btn.red { background: #d9534f; }
-  .btn.full { width: 100%; margin-top: 16px; }
-  .list button { display: block; width: 100%; text-align: left; padding: 12px; margin-top: 6px; font-size: 16px; background: #f7f8fa; border: 1px solid #e1e3e8; border-radius: 8px; }
+  input, select { width: 100%; padding: 12px; font-size: 17px; border: 1px solid #ccd; border-radius: 8px; }
+  .btn { padding: 14px 18px; font-size: 17px; border: 0; border-radius: 10px; background: #2f6fed; color: #fff; cursor: pointer; width: 100%; margin-top: 14px; }
   .hidden { display: none !important; }
-  .topbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-  .counts span { display: inline-block; margin-right: 10px; font-size: 15px; }
-  .grid { display: flex; gap: 14px; flex-wrap: wrap; }
-  .grid > .card { flex: 1 1 380px; }
-  #reader { width: 100%; min-height: 260px; background: #000; border-radius: 10px; overflow: hidden; }
-  #banner { margin-top: 12px; padding: 18px; border-radius: 10px; font-size: 22px; font-weight: bold; text-align: center; background: #eef1f6; color: #556; min-height: 64px; }
+  #reader { width: 100%; min-height: 300px; background: #000; border-radius: 12px; overflow: hidden; }
+  #banner { margin-top: 12px; padding: 22px; border-radius: 12px; font-size: 26px; font-weight: bold; text-align: center; background: #eef1f6; color: #556; min-height: 80px; }
+  #banner small { display: block; font-size: 17px; font-weight: normal; margin-top: 6px; }
   #banner.ok { background: #d9f2dd; color: #146c2e; }
   #banner.late { background: #fff3cd; color: #8a6100; }
   #banner.dup { background: #e2e8f5; color: #2f4a8a; }
   #banner.err { background: #f8d7da; color: #8a1c24; }
-  table { width: 100%; border-collapse: collapse; font-size: 15px; }
-  th, td { padding: 8px 6px; border-bottom: 1px solid #eee; text-align: left; }
-  td.s-출석 { color: #146c2e; font-weight: bold; }
-  td.s-지각 { color: #8a6100; font-weight: bold; }
-  td.s-결석 { color: #8a1c24; font-weight: bold; }
-  .mini { padding: 6px 10px; font-size: 14px; border: 1px solid #2f6fed; color: #2f6fed; background: #fff; border-radius: 6px; }
+  .recent div { padding: 8px 4px; border-bottom: 1px solid #eee; font-size: 15px; }
   .muted { color: #888; font-size: 13px; }
-  #loading { position: fixed; inset: 0; background: rgba(255,255,255,.6); display: flex; align-items: center; justify-content: center; font-size: 18px; }
+  .foot { text-align: center; margin-top: 10px; }
+  .foot a { color: #999; font-size: 13px; margin: 0 8px; }
 </style>
 </head>
 <body>
-<div id="loading">불러오는 중…</div>
+<div class="wrap">
+  <h1>QR 출석</h1>
 
-<!-- 1단계: 교육/행사 선택 -->
-<div class="wrap" id="setupView">
-  <div class="topbar"><h1>QR 출결</h1><a id="qrLink" class="btn gray hidden" target="_blank" style="text-decoration:none">QR 만들기 ↗</a></div>
-  <div class="card" id="connCard">
-    <b>시트 연결 설정</b> <span class="muted">(태블릿에서 처음 한 번만)</span>
-    <label>출결 앱 주소 (Apps Script 웹 앱 URL, …/exec)</label>
+  <div class="card hidden" id="connCard">
+    <b>처음 한 번만 설정</b>
+    <div class="muted">구글 시트 [안내] 시트에 있는 값을 복사해서 붙여 넣으세요.</div>
+    <label>서버 주소 (…/exec)</label>
     <input id="apiUrl" placeholder="https://script.google.com/macros/s/…/exec">
-    <label>접속키 (설정 시트의 '접속키' 값)</label>
-    <input id="apiKey" placeholder="예: a1b2c3d4e5">
-    <button class="btn full" onclick="saveConn()">저장하고 연결</button>
+    <label>접속키</label>
+    <input id="apiKey">
+    <button class="btn" onclick="saveConn()">저장</button>
   </div>
 
-  <div class="card" id="mainCard">
-    <div class="seg">
-      <button id="tEdu" class="on" onclick="setType('edu')">교육</button>
-      <button id="tEvent" onclick="setType('event')">행사</button>
+  <div id="scanCard">
+    <div id="reader"></div>
+    <div id="banner">QR 코드를 카메라에 비춰 주세요</div>
+    <div class="card recent" style="margin-top:14px">
+      <b>최근 출석</b>
+      <div id="recent"><div class="muted">아직 없습니다.</div></div>
     </div>
-
-    <div id="eduFields">
-      <div class="row">
-        <div>
-          <label>과정명 (선택)</label>
-          <input id="course" list="courseList" placeholder="예: 슈퍼바이저3기 (비워도 됨)">
-          <datalist id="courseList"></datalist>
-        </div>
-        <div>
-          <label>주차</label>
-          <input id="week" type="number" min="1" inputmode="numeric" placeholder="예: 12">
-        </div>
-      </div>
-    </div>
-
-    <div id="eventFields" class="hidden">
-      <label>행사명</label>
-      <input id="eventName" placeholder="예: 2026 송년회">
-    </div>
-
-    <label>시작시각 (지각 판정 기준, 비우면 지각 판정 안 함)</label>
-    <input id="startTime" type="time">
-
-    <button class="btn full" onclick="start()">출석 시작</button>
-  </div>
-
-  <div class="card">
-    <b>이어서 하기 (기존 출석부)</b>
-    <div class="muted">이미 만든 출석부를 다시 열 때 누르세요.</div>
-    <div class="list" id="existingList"></div>
-  </div>
-  <div class="muted" style="text-align:center"><a href="#" onclick="showConn(true);return false;">시트 연결 설정 바꾸기</a></div>
-</div>
-
-<!-- 2단계: 스캔 -->
-<div class="wrap hidden" id="scanView">
-  <div class="topbar">
-    <h1 id="sessTitle" style="margin:0"></h1>
-    <div>
-      <button class="btn gray" onclick="backToSetup()">처음으로</button>
-      <button class="btn red" onclick="closeSession()">마감 (미출석 → 결석)</button>
-    </div>
-  </div>
-  <div class="muted" id="sessInfo" style="margin:6px 0 12px"></div>
-
-  <div class="grid">
-    <div class="card">
-      <div class="row" style="align-items:flex-end">
-        <div><label>카메라</label><select id="camSelect" onchange="restartCamera()"></select></div>
-        <div style="flex:0 0 auto"><button class="btn gray" onclick="restartCamera()">카메라 다시 켜기</button></div>
-      </div>
-      <div style="height:10px"></div>
-      <div id="reader"></div>
-      <div id="photoBox" style="margin-top:10px">
-        <label class="btn full" style="display:block;text-align:center;margin-top:0;color:#fff">
-          📷 사진 찍어서 QR 인식
-          <input id="photoInput" type="file" accept="image/*" capture="user" style="display:none" onchange="scanPhoto(this)">
-        </label>
-        <div class="row" style="margin-top:6px;align-items:center">
-          <div class="muted">실시간 카메라가 안 켜질 때 사용하세요. 사진 촬영용 카메라:</div>
-          <div style="flex:0 0 auto">
-            <select id="photoCam" onchange="setPhotoCam()" style="padding:6px;font-size:14px">
-              <option value="user">전면</option><option value="environment">후면</option>
-            </select>
-          </div>
-        </div>
-      </div>
-      <div id="fileReader" style="display:none"></div>
-      <div id="banner">QR 코드를 카메라에 비춰 주세요</div>
-    </div>
-
-    <div class="card">
-      <div class="counts" id="counts"></div>
-      <label>이름 검색 / QR 없는 회원 수동 출석</label>
-      <input id="search" placeholder="이름 입력" oninput="renderRoster()">
-      <table>
-        <thead><tr><th>회원</th><th>시간</th><th>출석</th><th></th></tr></thead>
-        <tbody id="roster"></tbody>
-      </table>
+    <div class="foot">
+      <select id="camSelect" onchange="restartCamera()" style="width:auto;font-size:13px;padding:6px"></select>
+      <a href="#" onclick="showConn(true);return false;">연결 설정</a>
     </div>
   </div>
 </div>
 
 <script>
-  /* ---- google.script.run 대신 Apps Script 웹앱(doPost)으로 요청 ---- */
-  var API_NAMES = ['getInitData', 'openSession', 'getSessionState', 'checkIn', 'manualCheckIn', 'closeSession'];
-  function conn() { return { url: localStorage.getItem('apiUrl') || '', key: localStorage.getItem('apiKey') || '' }; }
+  var COOLDOWN_MS = 4000;
+  var qr = null, busy = false, lastText = '', lastAt = 0, recent = [];
+  function $(id) { return document.getElementById(id); }
+
+  /* ---- 서버 연결 ---- */
+  function conn() { return { url: localStorage.getItem('scanUrl') || localStorage.getItem('apiUrl') || '', key: localStorage.getItem('scanKey') || localStorage.getItem('apiKey') || '' }; }
   function callApi(action, args) {
     var c = conn();
     return fetch(c.url, {
       method: 'POST', redirect: 'follow',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ key: c.key, action: action, args: args })
-    }).then(function (r) {
-      if (!r.ok) throw new Error('서버 응답 오류 ' + r.status);
-      return r.text();
-    }).then(function (t) {
+      body: JSON.stringify({ key: c.key, action: action, args: args || [] })
+    }).then(function (r) { return r.text(); }).then(function (t) {
       var j;
-      try { j = JSON.parse(t); } catch (e) { throw new Error('시트와 연결되지 않았습니다. 주소와 배포 설정(액세스: 모든 사용자)을 확인해 주세요.'); }
+      try { j = JSON.parse(t); } catch (e) { throw new Error('서버와 연결되지 않았습니다. 서버 주소와 배포 설정(액세스: 모든 사용자)을 확인해 주세요.'); }
       if (!j.ok) throw new Error(j.error);
       return j.data;
     });
   }
-  window.google = { script: {} };
-  Object.defineProperty(window.google.script, 'run', { get: function () {
-    var ok = function () {}, ng = function () {};
-    var r = {
-      withSuccessHandler: function (f) { ok = f; return r; },
-      withFailureHandler: function (f) { ng = f; return r; }
-    };
-    API_NAMES.forEach(function (n) {
-      r[n] = function () { callApi(n, Array.prototype.slice.call(arguments)).then(ok, ng); };
-    });
-    return r;
-  } });
-
   function saveConn() {
     var u = $('apiUrl').value.trim(), k = $('apiKey').value.trim();
-    if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(u)) return window.alert('주소는 https://script.google.com/…/exec 형태여야 합니다.');
+    if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(u)) return window.alert('서버 주소는 https://script.google.com/…/exec 형태여야 합니다.');
     if (!k) return window.alert('접속키를 입력해 주세요.');
-    localStorage.setItem('apiUrl', u); localStorage.setItem('apiKey', k);
-    loadInit();
+    localStorage.setItem('scanUrl', u); localStorage.setItem('scanKey', k);
+    showConn(false);
   }
   function showConn(show) {
     $('connCard').classList.toggle('hidden', !show);
-    $('mainCard').classList.toggle('hidden', show);
+    $('scanCard').classList.toggle('hidden', show);
     var c = conn(); $('apiUrl').value = c.url; $('apiKey').value = c.key;
+    if (show) stopCamera(); else startCamera();
   }
 
-  var type = 'edu', init = null, state = null, qr = null;
-  var busy = false, lastText = '', lastAt = 0;
-  var COOLDOWN_MS = 4000;
-
-  function $(id) { return document.getElementById(id); }
-  function loading(on) { $('loading').classList.toggle('hidden', !on); }
-  function fail(e) { loading(false); busy = false; showBanner('err', '오류: ' + (e && e.message ? e.message : e)); alertIfSetup(e); }
-  function alertIfSetup(e) { if ($('scanView').classList.contains('hidden')) window.alert('오류: ' + (e && e.message ? e.message : e)); }
-
-  /* ---------- 1단계 ---------- */
-  function setType(t) {
-    type = t;
-    $('tEdu').classList.toggle('on', t === 'edu');
-    $('tEvent').classList.toggle('on', t === 'event');
-    $('eduFields').classList.toggle('hidden', t !== 'edu');
-    $('eventFields').classList.toggle('hidden', t !== 'event');
-    if (init) $('startTime').value = t === 'edu' ? init.eduStart : init.eventStart;
-  }
-
-  function loadInit() {
-    var c = conn();
-    if (!c.url || !c.key) { loading(false); showConn(true); return; }
-    loading(true);
-    google.script.run.withSuccessHandler(function (d) {
-      init = d; loading(false); showConn(false);
-      $('courseList').innerHTML = d.courses.map(function (c) { return '<option value="' + esc(c) + '">'; }).join('');
-      setType(type);
-      if (d.qrUrl && /^https:\/\//.test(d.qrUrl)) { $('qrLink').href = d.qrUrl; $('qrLink').classList.remove('hidden'); }
-      var all = d.edu.concat(d.events);
-      $('existingList').innerHTML = all.length ? '' : '<div class="muted" style="margin-top:8px">아직 없습니다.</div>';
-      all.forEach(function (n) {
-        var b = document.createElement('button');
-        b.textContent = n;
-        b.onclick = function () { openSession({ existing: n }); };
-        $('existingList').appendChild(b);
-      });
-    }).withFailureHandler(function (e) { fail(e); showConn(true); }).getInitData();
-  }
-
-  function start() {
-    var p = { type: type, startTime: $('startTime').value };
-    if (type === 'edu') {
-      p.week = $('week').value; p.course = $('course').value;
-      if (!p.week) return window.alert('주차를 입력해 주세요.');
-    } else {
-      p.eventName = $('eventName').value;
-      if (!p.eventName.trim()) return window.alert('행사명을 입력해 주세요.');
-    }
-    openSession(p);
-  }
-
-  function openSession(p) {
-    loading(true);
-    google.script.run.withSuccessHandler(function (s) {
-      loading(false);
-      state = s;
-      $('setupView').classList.add('hidden');
-      $('scanView').classList.remove('hidden');
-      renderState();
-      startCamera();
-    }).withFailureHandler(fail).openSession(p);
-  }
-
-  function backToSetup() {
-    stopCamera().then(function () {
-      $('scanView').classList.add('hidden');
-      $('setupView').classList.remove('hidden');
-      loadInit();
-    });
-  }
-
-  /* ---------- 2단계: 카메라 ---------- */
+  /* ---- 카메라 ---- */
   function startCamera() {
     if (!qr) qr = new Html5Qrcode('reader');
     Html5Qrcode.getCameras().then(function (cams) {
@@ -273,117 +99,40 @@
         sel.innerHTML = cams.map(function (c, i) { return '<option value="' + esc(c.id) + '">' + esc(c.label || ('카메라 ' + (i + 1))) + '</option>'; }).join('');
         var saved = localStorage.getItem('qrCam');
         if (saved && cams.some(function (c) { return c.id === saved; })) sel.value = saved;
+        else { var f = cams.filter(function (c) { return /front|전면|user/i.test(c.label); })[0]; if (f) sel.value = f.id; }
       }
-      var camId = sel.value || { facingMode: 'user' };
-      return qr.start(camId, { fps: 10, qrbox: { width: 240, height: 240 } }, onScan, function () {});
-    }).catch(function (e) {
-      showBanner('err', '실시간 카메라를 켤 수 없습니다. 아래 [사진 찍어서 QR 인식] 버튼을 사용해 주세요. (' + e + ')', true);
-    });
+      return qr.start(sel.value || { facingMode: 'user' }, { fps: 10, qrbox: { width: 250, height: 250 } }, onScan, function () {});
+    }).catch(function (e) { show('err', '카메라를 켤 수 없습니다', String(e), true); });
   }
-
-  function stopCamera() {
-    if (qr && qr.isScanning) return qr.stop().catch(function () {});
-    return Promise.resolve();
-  }
-
-  function restartCamera() {
-    localStorage.setItem('qrCam', $('camSelect').value);
-    stopCamera().then(startCamera);
-  }
-
-  /* 실시간 카메라가 막힌 환경용: 사진 촬영 후 QR 해석 */
-  var fileQr = null;
-  function setPhotoCam() {
-    var v = $('photoCam').value;
-    $('photoInput').setAttribute('capture', v);
-    localStorage.setItem('photoCam', v);
-  }
-  function scanPhoto(input) {
-    var f = input.files && input.files[0];
-    input.value = '';
-    if (!f) return;
-    showBanner('', 'QR 읽는 중…');
-    if (!fileQr) fileQr = new Html5Qrcode('fileReader');
-    fileQr.scanFile(f, false).then(function (text) {
-      lastText = ''; onScan(text);
-    }).catch(function () {
-      showBanner('err', 'QR을 찾지 못했습니다. QR이 화면 가운데 크게 나오도록 다시 찍어 주세요.');
-      beep(220);
-    });
-  }
+  function stopCamera() { return (qr && qr.isScanning) ? qr.stop().catch(function () {}) : Promise.resolve(); }
+  function restartCamera() { localStorage.setItem('qrCam', $('camSelect').value); stopCamera().then(startCamera); }
 
   function onScan(text) {
     var now = Date.now();
     if (busy) return;
-    if (text === lastText && now - lastAt < COOLDOWN_MS) return;   // 같은 QR 연속 인식 방지
+    if (text === lastText && now - lastAt < COOLDOWN_MS) return;
     lastText = text; lastAt = now; busy = true;
-    showBanner('', '확인 중…');
-    google.script.run.withSuccessHandler(handleResult).withFailureHandler(fail).checkIn(state.sheetName, text);
+    show('', '확인 중…');
+    callApi('scan', [text]).then(function (r) {
+      busy = false;
+      if (!r.ok) { show('err', r.message); beep(220); return; }
+      if (r.duplicate) { show('dup', r.message, r.place); beep(440); return; }
+      show(r.status === '지각' ? 'late' : 'ok', r.name + '님 ' + r.status + ' 완료', r.place + ' · ' + r.time);
+      beep(880);
+      recent.unshift(r.time + '  ' + r.name + ' (' + r.place + ') ' + r.status);
+      recent = recent.slice(0, 6);
+      $('recent').innerHTML = recent.map(function (x) { return '<div>' + esc(x) + '</div>'; }).join('');
+    }).catch(function (e) { busy = false; show('err', '오류', e.message); beep(220); });
   }
 
-  function manual(name) {
-    if (!window.confirm(name + '님을 수동으로 출석 처리할까요?')) return;
-    busy = true;
-    google.script.run.withSuccessHandler(handleResult).withFailureHandler(fail).manualCheckIn(state.sheetName, name);
-  }
-
-  function handleResult(r) {
-    busy = false;
-    if (!r.ok) { showBanner('err', r.message); beep(220); return; }
-    if (r.duplicate) { showBanner('dup', r.message); beep(440); }
-    else { showBanner(r.status === '지각' ? 'late' : (r.unknown ? 'err' : 'ok'), r.message); beep(r.unknown ? 220 : 880); }
-    refresh();
-  }
-
-  function refresh() {
-    google.script.run.withSuccessHandler(function (s) { state = s; renderState(); }).getSessionState(state.sheetName);
-  }
-
-  function closeSession() {
-    if (!window.confirm('아직 출석하지 않은 회원을 모두 "결석"으로 기록할까요?')) return;
-    loading(true);
-    google.script.run.withSuccessHandler(function (r) {
-      loading(false); state = r.state; renderState();
-      showBanner('dup', r.closed + '명 결석 처리 완료');
-    }).withFailureHandler(fail).closeSession(state.sheetName);
-  }
-
-  /* ---------- 화면 그리기 ---------- */
-  function renderState() {
-    $('sessTitle').textContent = state.title;
-    $('sessInfo').textContent = '시트: ' + state.sheetName + ' · ' +
-      (state.startTime ? ('시작 ' + state.startTime + ', ' + state.graceMin + '분 후부터 지각') : '지각 판정 없음');
-    var c = state.counts;
-    $('counts').innerHTML = '<span>출석 <b>' + c['출석'] + '</b></span><span>지각 <b>' + c['지각'] + '</b></span>' +
-      '<span>결석 <b>' + c['결석'] + '</b></span><span>미출석 <b>' + c['미출석'] + '</b></span>';
-    renderRoster();
-  }
-
-  function renderRoster() {
-    if (!state) return;
-    var q = $('search').value.replace(/\s/g, '');
-    $('roster').innerHTML = state.rows.filter(function (r) {
-      return !q || r.name.replace(/\s/g, '').indexOf(q) >= 0;
-    }).map(function (r) {
-      var done = r.status === '출석' || r.status === '지각';
-      return '<tr><td>' + esc(r.name) + '</td><td>' + esc(r.time ? r.time.slice(11, 16) : '') + '</td>' +
-        '<td class="s-' + esc(r.status) + '">' + esc(r.status) + '</td>' +
-        '<td>' + (done ? '' : '<button class="mini" data-n="' + esc(r.name) + '">출석</button>') + '</td></tr>';
-    }).join('');
-    Array.prototype.forEach.call(document.querySelectorAll('#roster button.mini'), function (b) {
-      b.onclick = function () { manual(b.getAttribute('data-n')); };
-    });
-  }
-
-  var bannerTimer = null;
-  function showBanner(cls, msg, sticky) {
+  var timer = null;
+  function show(cls, msg, sub, sticky) {
     var b = $('banner');
-    b.className = cls; b.textContent = msg;
-    clearTimeout(bannerTimer);
-    if (sticky) return;
-    bannerTimer = setTimeout(function () { b.className = ''; b.textContent = 'QR 코드를 카메라에 비춰 주세요'; }, 5000);
+    b.className = cls;
+    b.innerHTML = esc(msg) + (sub ? '<small>' + esc(sub) + '</small>' : '');
+    clearTimeout(timer);
+    if (!sticky) timer = setTimeout(function () { b.className = ''; b.textContent = 'QR 코드를 카메라에 비춰 주세요'; }, 5000);
   }
-
   var audioCtx = null;
   function beep(freq) {
     try {
@@ -393,18 +142,14 @@
       g.gain.value = 0.15; o.start(); o.stop(audioCtx.currentTime + 0.15);
     } catch (e) {}
   }
-
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
   }
 
-  (function () {
-    var v = localStorage.getItem('photoCam');
-    if (v) { $('photoCam').value = v; setPhotoCam(); }
-  })();
-  loadInit();
+  var c0 = conn();
+  showConn(!c0.url || !c0.key);
 </script>
 </body>
 </html>
