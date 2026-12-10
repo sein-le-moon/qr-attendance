@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <meta name="robots" content="noindex">
 <title>QR 만들기</title>
-<script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; font-family: -apple-system, "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; background: #f4f5f7; color: #222; }
@@ -187,28 +187,34 @@
 
   /* QR 이미지: 흰 배경 + 아래에 이름과 과정/행사 */
   function showQr(name, label, text, note) {
-    var box = $('qrBox'); box.innerHTML = '';
-    new QRCode(box, { text: text, width: 480, height: 480, correctLevel: QRCode.CorrectLevel.M });
-    setTimeout(function () {
-      var src = box.querySelector('canvas');
-      var pad = 40, size = 480, W = size + pad * 2, H = size + pad * 2 + 100;
-      var c = document.createElement('canvas'); c.width = W; c.height = H;
-      var g = c.getContext('2d');
-      g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
-      g.drawImage(src, pad, pad, size, size);
-      g.fillStyle = '#000'; g.textAlign = 'center';
-      g.font = 'bold 40px sans-serif'; g.fillText(name, W / 2, size + pad + 50);
-      g.font = '26px sans-serif'; g.fillStyle = '#555'; g.fillText(label, W / 2, size + pad + 88);
-      var url = c.toDataURL('image/png');
-      $('qrImg').src = url;
-      $('qrDownload').href = url;
-      $('qrDownload').setAttribute('download', name + '_' + label.replace(/[^\w가-힣]+/g, '_') + '_QR.png');
-      $('qrInfo').textContent = name + ' · ' + label + (note ? ' — ' + note : '');
-      $('qrEmpty').classList.add('hidden');
-      $('qrResult').classList.remove('hidden');
-      lastQr = { name: name, label: label, canvas: c };
-    }, 60);
+    // qrcode-generator: 크기 자동(0), 한글은 UTF-8로 인코딩
+    qrcode.stringToBytes = qrcode.stringToBytesFuncs['UTF-8'];
+    var q = qrcode(0, 'M');
+    q.addData(text, 'Byte');
+    q.make();
+    var n = q.getModuleCount();
+    var quiet = 4, cell = Math.max(4, Math.floor(480 / (n + quiet * 2)));
+    var size = cell * (n + quiet * 2);
+    var W = Math.max(size, 560), H = size + 110;
+    var c = document.createElement('canvas'); c.width = W; c.height = H;
+    var g = c.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+    var ox = Math.floor((W - size) / 2) + quiet * cell, oy = quiet * cell;
+    g.fillStyle = '#000';
+    for (var r = 0; r < n; r++) for (var k = 0; k < n; k++) if (q.isDark(r, k)) g.fillRect(ox + k * cell, oy + r * cell, cell, cell);
+    g.textAlign = 'center';
+    g.font = 'bold 40px sans-serif'; g.fillText(name, W / 2, size + 45);
+    g.font = '26px sans-serif'; g.fillStyle = '#555'; g.fillText(label, W / 2, size + 85);
+    var url = c.toDataURL('image/png');
+    $('qrImg').src = url;
+    $('qrDownload').href = url;
+    $('qrDownload').setAttribute('download', name + '_' + label.replace(/[^\w가-힣]+/g, '_') + '_QR.png');
+    $('qrInfo').textContent = name + ' · ' + label + (note ? ' — ' + note : '');
+    $('qrEmpty').classList.add('hidden');
+    $('qrResult').classList.remove('hidden');
+    lastQr = { name: name, label: label, canvas: c };
   }
+
 
   function shareQr() {
     if (!lastQr) return;
