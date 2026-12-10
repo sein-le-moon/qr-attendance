@@ -36,6 +36,13 @@
   .mini { padding: 6px 10px; font-size: 14px; border: 1px solid #2f6fed; color: #2f6fed; background: #fff; border-radius: 6px; }
   #loading { position: fixed; inset: 0; background: rgba(255,255,255,.6); display: flex; align-items: center; justify-content: center; font-size: 18px; z-index: 9; }
   #qrImg { width: 280px; max-width: 100%; border: 1px solid #ddd; border-radius: 8px; }
+  textarea { width: 100%; min-height: 160px; padding: 12px; font-size: 16px; border: 1px solid #ccd; border-radius: 8px; font-family: inherit; }
+  .or { text-align: center; color: #999; margin: 16px 0 4px; font-size: 14px; }
+  .bar { height: 12px; background: #e6e8ec; border-radius: 6px; overflow: hidden; margin: 10px 0; }
+  .bar > div { height: 100%; width: 0; background: #2f6fed; transition: width .2s; }
+  .thumbs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; max-height: 360px; overflow: auto; }
+  .thumbs img { width: 92px; border: 1px solid #ddd; border-radius: 6px; }
+  .warn { color: #8a1c24; font-size: 14px; }
 </style>
 </head>
 <body>
@@ -56,6 +63,7 @@
   <div id="main" class="hidden">
     <div class="tabs">
       <button id="tab-make" class="on" onclick="tab('make')">QR 만들기</button>
+      <button id="tab-bulk" onclick="tab('bulk')">여러 명 한 번에</button>
       <button id="tab-members" onclick="tab('members')">회원 QR 다시 받기</button>
     </div>
 
@@ -87,6 +95,46 @@
           </div>
         </div>
         <div id="qrBox" style="display:none"></div>
+      </div>
+    </div>
+
+    <!-- 여러 명 한 번에 -->
+    <div id="pane-bulk" class="grid hidden">
+      <div class="card">
+        <b>방법 1. 이름 붙여 넣기</b>
+        <label>어디에 출석하나요?</label>
+        <div class="seg">
+          <button id="bEdu" class="on" onclick="setBType('edu')">교육</button>
+          <button id="bEvent" onclick="setBType('event')">행사</button>
+        </div>
+        <label id="bTargetLabel">교육 과정명</label>
+        <input id="bTarget" list="bTargetList" placeholder="예: XX교육 X기">
+        <datalist id="bTargetList"></datalist>
+        <label>이름 (쉼표 , 세미콜론 ; 줄바꿈으로 구분)</label>
+        <textarea id="bNames" placeholder="홍길동, 김철수; 이영희&#10;박민수" oninput="countNames()"></textarea>
+        <div id="bCount" class="muted"></div>
+        <button class="btn full" onclick="bulkFromText()">QR 한 번에 만들기</button>
+
+        <div class="or">───── 또는 ─────</div>
+        <b>방법 2. 엑셀 올리기</b>
+        <div class="muted" style="margin:6px 0 10px">양식에 이름 · 구분(교육/행사) · 과정명/행사명을 적어 올리면 됩니다. 한 파일에 여러 교육·행사를 섞어도 됩니다.</div>
+        <div class="row">
+          <button class="btn gray" onclick="downloadTemplate()">엑셀 양식 내려받기</button>
+          <button class="btn" onclick="$('bFile').click()">엑셀 올리기</button>
+        </div>
+        <input id="bFile" type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="bulkFromFile(this)">
+      </div>
+
+      <div class="card">
+        <div id="bEmpty" class="muted" style="padding:60px 0;text-align:center">여기에 진행 상황과 결과가 표시됩니다.</div>
+        <div id="bResult" class="hidden">
+          <div id="bStatus"><b>준비 중…</b></div>
+          <div class="bar"><div id="bBar"></div></div>
+          <div id="bSummary" class="muted"></div>
+          <div id="bSkipped" class="warn"></div>
+          <a id="bZip" class="btn full hidden">ZIP 내려받기</a>
+          <div class="thumbs" id="bThumbs"></div>
+        </div>
       </div>
     </div>
 
@@ -144,13 +192,13 @@
         window.alert('서버(Code.gs)가 예전 버전입니다.\nApps Script에서 새 Code.gs를 붙여 넣고 [배포 → 배포 관리 → 연필 → 버전: 새 버전 → 배포]를 해 주세요.');
         return;
       }
-      init = d; showConn(false); setType(type);
+      init = d; showConn(false); setType(type); setBType(bType);
     }).catch(function (e) { err(e); showConn(true); });
   }
 
   /* ---- 탭 ---- */
   function tab(t) {
-    ['make', 'members'].forEach(function (x) {
+    ['make', 'bulk', 'members'].forEach(function (x) {
       $('tab-' + x).classList.toggle('on', x === t);
       $('pane-' + x).classList.toggle('hidden', x !== t);
     });
@@ -186,7 +234,7 @@
   }
 
   /* QR 이미지: 흰 배경 + 아래에 이름과 과정/행사 */
-  function showQr(name, label, text, note) {
+  function makeQrCanvas(name, label, text) {
     // qrcode-generator: 크기 자동(0), 한글은 UTF-8로 인코딩
     qrcode.stringToBytes = qrcode.stringToBytesFuncs['UTF-8'];
     var q = qrcode(0, 'M');
@@ -205,6 +253,11 @@
     g.textAlign = 'center';
     g.font = 'bold 40px sans-serif'; g.fillText(name, W / 2, size + 45);
     g.font = '26px sans-serif'; g.fillStyle = '#555'; g.fillText(label, W / 2, size + 85);
+    return c;
+  }
+
+  function showQr(name, label, text, note) {
+    var c = makeQrCanvas(name, label, text);
     var url = c.toDataURL('image/png');
     $('qrImg').src = url;
     $('qrDownload').href = url;
@@ -225,6 +278,207 @@
       } else {
         window.alert('이 기기에서는 바로 보내기가 지원되지 않습니다. [이미지 저장] 후 보내 주세요.');
       }
+    });
+  }
+
+  /* ---- 여러 명 한 번에 ---- */
+  var bType = 'edu', zipUrl = null;
+  var LIB_XLSX = 'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';
+  var LIB_ZIP = 'https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js';
+  function loadLib(url, globalName) {
+    if (window[globalName]) return Promise.resolve();
+    return new Promise(function (ok, no) {
+      var sc = document.createElement('script'); sc.src = url;
+      sc.onload = function () { ok(); };
+      sc.onerror = function () { no(new Error('필요한 프로그램을 불러오지 못했습니다. 인터넷 연결을 확인하고 새로고침해 주세요.')); };
+      document.head.appendChild(sc);
+    });
+  }
+  function setBType(t) {
+    bType = t;
+    $('bEdu').classList.toggle('on', t === 'edu');
+    $('bEvent').classList.toggle('on', t === 'event');
+    $('bTargetLabel').textContent = t === 'edu' ? '교육 과정명' : '행사명';
+    $('bTarget').placeholder = t === 'edu' ? '예: XX교육 X기' : '예: 2026 송년회';
+    var opts = t === 'edu' ? init.courses : init.eventNames;
+    $('bTargetList').innerHTML = opts.map(function (o) { return '<option value="' + esc(o) + '">'; }).join('');
+  }
+  function splitNames(txt) {
+    var seen = {}, out = [], dup = [];
+    String(txt || '').split(/[;,，；\n\r\t]+/).forEach(function (x) {
+      var n = x.replace(/\s+/g, ' ').trim();
+      if (!n) return;
+      var k = n.replace(/\s/g, '');
+      if (seen[k]) { dup.push(n); return; }
+      seen[k] = true; out.push(n);
+    });
+    return { names: out, dup: dup };
+  }
+  function countNames() {
+    var r = splitNames($('bNames').value);
+    $('bCount').textContent = r.names.length ? r.names.length + '명' + (r.dup.length ? ' (중복 ' + r.dup.length + '명은 한 번만)' : '') : '';
+  }
+  function bulkFromText() {
+    var target = $('bTarget').value.trim();
+    if (!target) return window.alert(bType === 'edu' ? '교육 과정명을 입력해 주세요.' : '행사명을 입력해 주세요.');
+    if (/\|/.test(target)) return window.alert('과정/행사명에 | 기호는 쓸 수 없습니다.');
+    var r = splitNames($('bNames').value);
+    if (!r.names.length) return window.alert('이름을 입력해 주세요.');
+    var skipped = r.dup.map(function (n) { return { name: n, reason: '중복 입력' }; });
+    runBulk([{ type: bType, target: target, names: r.names }], skipped);
+  }
+
+  /* 엑셀 양식: 이름 | 구분(교육/행사) | 과정명/행사명 */
+  function downloadTemplate() {
+    loading(true);
+    loadLib(LIB_XLSX, 'XLSX').then(function () {
+      loading(false);
+      var wb = XLSX.utils.book_new();
+      var ws = XLSX.utils.aoa_to_sheet([
+        ['이름', '구분(교육/행사)', '과정명/행사명'],
+        ['홍길동', '교육', 'XX교육 X기'],
+        ['김철수', '교육', 'XX교육 X기'],
+        ['이영희', '행사', '2026 송년회']
+      ]);
+      ws['!cols'] = [{ wch: 14 }, { wch: 16 }, { wch: 28 }];
+      XLSX.utils.book_append_sheet(wb, ws, '명단');
+      var help = XLSX.utils.aoa_to_sheet([
+        ['작성 방법'],
+        ['1. [명단] 시트의 2행부터 한 줄에 한 명씩 적습니다. (예시 줄은 지우고 적으세요)'],
+        ['2. 구분에는 교육 또는 행사 라고 적습니다.'],
+        ['3. 과정명/행사명은 구글 시트 이름과 똑같이 적어야 같은 시트에 들어갑니다. (예: XX교육 X기)'],
+        ['4. 한 파일에 여러 교육·행사를 섞어 적어도 됩니다.'],
+        ['5. QR 만들기 페이지 → 여러 명 한 번에 → 엑셀 올리기'],
+        ['※ 이름·과정명에 | 기호는 쓸 수 없습니다.']
+      ]);
+      help['!cols'] = [{ wch: 90 }];
+      XLSX.utils.book_append_sheet(wb, help, '작성법');
+      XLSX.writeFile(wb, '출석QR_명단양식.xlsx');
+    }).catch(err);
+  }
+
+  function bulkFromFile(input) {
+    var f = input.files && input.files[0];
+    input.value = '';
+    if (!f) return;
+    loading(true);
+    loadLib(LIB_XLSX, 'XLSX').then(function () {
+      return f.arrayBuffer();
+    }).then(function (buf) {
+      loading(false);
+      var wb = XLSX.read(buf, { type: 'array' });
+      var ws = wb.Sheets['명단'] || wb.Sheets[wb.SheetNames[0]];
+      var rows = XLSX.utils.sheet_to_json(ws, { header: 1, raw: false, defval: '' });
+      var p = parseRows(rows);
+      if (!p.groups.length) return window.alert('엑셀에서 읽을 명단이 없습니다.' + (p.skipped.length ? '\n' + p.skipped.slice(0, 5).map(function (s) { return s.name + ': ' + s.reason; }).join('\n') : ''));
+      var total = p.groups.reduce(function (a, g) { return a + g.names.length; }, 0);
+      var msg = total + '명, ' + p.groups.length + '개 교육/행사:\n' + p.groups.map(function (g) {
+        return '· ' + (g.type === 'edu' ? '교육 ' : '행사 ') + g.target + ' (' + g.names.length + '명)';
+      }).join('\n') + (p.skipped.length ? '\n\n건너뜀 ' + p.skipped.length + '줄' : '') + '\n\nQR을 만들까요?';
+      if (window.confirm(msg)) runBulk(p.groups, p.skipped);
+    }).catch(err);
+  }
+
+  function parseRows(rows) {
+    var groups = {}, order = [], skipped = [], seen = {};
+    rows.forEach(function (r, i) {
+      var name = String(r[0] || '').replace(/\s+/g, ' ').trim();
+      var kind = String(r[1] || '').replace(/\s/g, '');
+      var target = String(r[2] || '').replace(/\s+/g, ' ').trim();
+      if (!name && !kind && !target) return;
+      if (i === 0 && /이름/.test(name)) return;              // 제목 줄
+      var line = (i + 1) + '행';
+      if (!name) return skipped.push({ name: line, reason: '이름이 비어 있음' });
+      var t = /교육|edu/i.test(kind) ? 'edu' : /행사|event/i.test(kind) ? 'event' : '';
+      if (!t) return skipped.push({ name: name + ' (' + line + ')', reason: '구분은 교육 또는 행사로 적어 주세요' });
+      if (!target) return skipped.push({ name: name + ' (' + line + ')', reason: '과정명/행사명이 비어 있음' });
+      if (/\|/.test(name + target)) return skipped.push({ name: name + ' (' + line + ')', reason: '| 기호는 쓸 수 없음' });
+      var gk = t + '|' + target, nk = gk + '|' + name.replace(/\s/g, '');
+      if (seen[nk]) return skipped.push({ name: name + ' (' + line + ')', reason: '중복 입력' });
+      seen[nk] = true;
+      if (!groups[gk]) { groups[gk] = { type: t, target: target, names: [] }; order.push(gk); }
+      groups[gk].names.push(name);
+    });
+    return { groups: order.map(function (k) { return groups[k]; }), skipped: skipped };
+  }
+
+  function safeFile(s) { return String(s).replace(/[\\\/:*?"<>|\x00-\x1f]+/g, '_').replace(/\s+/g, ' ').trim(); }
+
+  function runBulk(groups, skipped) {
+    var CHUNK = 100;
+    var total = groups.reduce(function (a, g) { return a + g.names.length; }, 0);
+    var items = [], added = 0, sheets = [], done = 0;
+    $('bEmpty').classList.add('hidden'); $('bResult').classList.remove('hidden');
+    $('bZip').classList.add('hidden'); $('bThumbs').innerHTML = ''; $('bSkipped').textContent = ''; $('bSummary').textContent = '';
+    if (zipUrl) { URL.revokeObjectURL(zipUrl); zipUrl = null; }
+    function status(t, frac) { $('bStatus').innerHTML = '<b>' + esc(t) + '</b>'; $('bBar').style.width = Math.round(frac * 100) + '%'; }
+
+    // 1) 서버에 등록 (100명씩)
+    var jobs = [];
+    groups.forEach(function (g) {
+      for (var i = 0; i < g.names.length; i += CHUNK) jobs.push({ type: g.type, target: g.target, names: g.names.slice(i, i + CHUNK) });
+    });
+    var chain = loadLib(LIB_ZIP, 'JSZip');
+    jobs.forEach(function (j) {
+      chain = chain.then(function () {
+        status('시트에 등록 중… ' + done + ' / ' + total + '명', done / total * 0.5);
+        return callApi('registerMembers', [j]).then(function (r) {
+          r.items.forEach(function (it) { items.push({ name: it.name, text: it.qrText, label: r.label, target: r.target, isNew: it.isNew }); });
+          (r.skipped || []).forEach(function (s) { skipped.push(s); });
+          added += r.added || 0;
+          if (sheets.indexOf(r.sheetName) < 0) sheets.push(r.sheetName);
+          done += j.names.length;
+        }, function (e) {
+          j.names.forEach(function (n) { skipped.push({ name: n, reason: '등록 실패: ' + (e && e.message ? e.message : e) }); });
+          done += j.names.length;
+        });
+      });
+    });
+
+    // 2) QR 그림 만들고 ZIP으로 묶기
+    chain.then(function () {
+      if (!items.length) throw new Error('만들어진 QR이 없습니다.');
+      var zip = new JSZip(), used = {}, i = 0;
+      return new Promise(function (ok, no) {
+        function next() {
+          if (i >= items.length) return ok(zip);
+          status('QR 그림 만드는 중… ' + (i + 1) + ' / ' + items.length, 0.5 + i / items.length * 0.45);
+          var it = items[i++];
+          var c = makeQrCanvas(it.name, it.label, it.text);
+          var fn = safeFile(it.name + '_' + it.target + '_QR');
+          if (used[fn]) { used[fn]++; fn += '(' + used[fn] + ')'; } else used[fn] = 1;
+          c.toBlob(function (blob) {
+            if (!blob) return no(new Error('QR 그림을 만들지 못했습니다.'));
+            zip.file(fn + '.jpeg', blob);
+            if (i <= 60) { var im = document.createElement('img'); im.src = c.toDataURL('image/jpeg', 0.6); im.title = it.name; $('bThumbs').appendChild(im); }
+            setTimeout(next, 0);
+          }, 'image/jpeg', 0.92);
+        }
+        next();
+      });
+    }).then(function (zip) {
+      status('압축 파일 만드는 중…', 0.97);
+      return zip.generateAsync({ type: 'blob' });
+    }).then(function (blob) {
+      zipUrl = URL.createObjectURL(blob);
+      var zname = groups.length === 1 ? '출석QR_' + safeFile(groups[0].target) + '.zip' : '출석QR_' + new Date().toISOString().slice(0, 10) + '.zip';
+      $('bZip').href = zipUrl; $('bZip').setAttribute('download', zname);
+      $('bZip').textContent = 'ZIP 내려받기 (' + items.length + '개)';
+      $('bZip').classList.remove('hidden');
+      status('완료! ' + items.length + '개 QR', 1);
+      var nNew = items.filter(function (x) { return x.isNew; }).length;
+      $('bSummary').textContent = '새 회원 ' + nNew + '명 · 기존 회원 ' + (items.length - nNew) + '명 · 명단에 반영된 시트: ' + sheets.map(function (s) { return '[' + s + ']'; }).join(', ') +
+        (items.length > 60 ? ' (미리보기는 60개까지만 표시)' : '');
+      groups.forEach(function (g) {
+        var list = g.type === 'edu' ? init.courses : init.eventNames;
+        if (list.indexOf(g.target) < 0) list.push(g.target);
+      });
+      setType(type); setBType(bType);
+    }).catch(function (e) {
+      status('중단됨: ' + (e && e.message ? e.message : e), 0);
+    }).then(function () {
+      if (skipped.length) $('bSkipped').innerHTML = '<b>건너뛴 이름 ' + skipped.length + '건</b><br>' +
+        skipped.map(function (s) { return esc(s.name) + ' — ' + esc(s.reason); }).join('<br>');
     });
   }
 
