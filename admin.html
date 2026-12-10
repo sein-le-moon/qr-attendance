@@ -71,8 +71,11 @@
     <!-- QR 만들기 -->
     <div id="pane-make" class="grid">
       <div class="card">
-        <label>이름</label>
-        <input id="mName" placeholder="예: 홍길동">
+        <div class="row">
+          <div style="flex:2"><label>이름</label><input id="mName" placeholder="예: 홍길동"></div>
+          <div><label>동명이인 구분 (선택)</label><input id="mTag" placeholder="예: 키큰"></div>
+        </div>
+        <div class="muted" style="margin-top:6px">같은 이름이 있을 때만 구분을 적으세요. 시트에는 <b>홍길동-키큰</b>으로 적히고, 스캔 화면에는 <b>홍길동님</b>으로만 나옵니다.</div>
         <label>어디에 출석하나요?</label>
         <div class="seg">
           <button id="tEdu" class="on" onclick="setType('edu')">교육</button>
@@ -112,13 +115,14 @@
         <input id="bTarget" list="bTargetList" placeholder="예: XX교육 X기">
         <datalist id="bTargetList"></datalist>
         <label>이름 (쉼표 , 세미콜론 ; 줄바꿈으로 구분)</label>
-        <textarea id="bNames" placeholder="홍길동, 김철수; 이영희&#10;박민수" oninput="countNames()"></textarea>
+        <textarea id="bNames" placeholder="홍길동, 김철수; 이영희&#10;이세인(키큰), 이세인(키작은)" oninput="countNames()"></textarea>
+        <div class="muted">동명이인은 <b>이세인(키큰)</b>처럼 괄호에 구분을 적으면 시트에는 이세인-키큰, 스캔 화면에는 이세인님으로 나옵니다.</div>
         <div id="bCount" class="muted"></div>
         <button class="btn full" onclick="bulkFromText()">QR 한 번에 만들기</button>
 
         <div class="or">───── 또는 ─────</div>
         <b>방법 2. 엑셀 올리기</b>
-        <div class="muted" style="margin:6px 0 10px">양식에 이름 · 구분(교육/행사) · 과정명/행사명을 적어 올리면 됩니다. 한 파일에 여러 교육·행사를 섞어도 됩니다.</div>
+        <div class="muted" style="margin:6px 0 10px">양식에 이름 · 동명이인 구분(선택) · 교육/행사 · 과정명/행사명을 적어 올리면 됩니다. 한 파일에 여러 교육·행사를 섞어도 됩니다.</div>
         <div class="row">
           <button class="btn gray" onclick="downloadTemplate()">엑셀 양식 내려받기</button>
           <button class="btn" onclick="$('bFile').click()">엑셀 올리기</button>
@@ -219,8 +223,12 @@
   }
 
   function register() {
-    var name = $('mName').value.trim(), target = $('mTarget').value.trim();
+    var name = $('mName').value.trim(), tag = $('mTag').value.trim(), target = $('mTarget').value.trim();
     if (!name) return window.alert('이름을 입력해 주세요.');
+    if (tag) {
+      if (/-/.test(name + tag)) return window.alert('구분을 따로 적을 때는 이름과 구분에 - 기호를 쓰지 마세요.');
+      name = name + '-' + tag;
+    }
     if (!target) return window.alert(type === 'edu' ? '교육 과정명을 입력해 주세요.' : '행사명을 입력해 주세요.');
     if (/\|/.test(name + target)) return window.alert('이름과 과정/행사명에 | 기호는 쓸 수 없습니다.');
     loading(true);
@@ -231,7 +239,7 @@
         (r.isNew ? '새 회원 등록' : '기존 회원에 이 ' + (r.type === 'edu' ? '교육' : '행사') + ' 추가') + (r.sheetName ? ' · [' + r.sheetName + '] 명단에 추가됨' : ''));
       var list = r.type === 'edu' ? init.courses : init.eventNames;
       if (list.indexOf(r.target) < 0) { list.push(r.target); setType(type); }
-      $('mName').value = ''; $('mName').focus();
+      $('mName').value = ''; $('mTag').value = ''; $('mName').focus();
     }).catch(err);
   }
 
@@ -304,13 +312,21 @@
   function splitNames(txt) {
     var seen = {}, out = [], dup = [];
     String(txt || '').split(/[;,，；\n\r\t]+/).forEach(function (x) {
-      var n = x.replace(/\s+/g, ' ').trim();
+      var n = withTag(x);
       if (!n) return;
       var k = n.replace(/\s/g, '');
       if (seen[k]) { dup.push(n); return; }
       seen[k] = true; out.push(n);
     });
     return { names: out, dup: dup };
+  }
+  /* "이세인(키큰)" 또는 이름+구분 → "이세인-키큰" */
+  function withTag(name, tag) {
+    var n = String(name || '').replace(/\s+/g, ' ').trim();
+    var m = n.match(/^(.+?)\s*[(（]\s*([^)）]*?)\s*[)）]$/);
+    if (m && !tag) { n = m[1]; tag = m[2]; }
+    tag = String(tag || '').replace(/\s+/g, ' ').trim();
+    return tag ? n + '-' + tag : n;
   }
   function countNames() {
     var r = splitNames($('bNames').value);
@@ -333,20 +349,22 @@
       loading(false);
       var wb = XLSX.utils.book_new();
       var ws = XLSX.utils.aoa_to_sheet([
-        ['이름', '구분(교육/행사)', '과정명/행사명'],
-        ['홍길동', '교육', 'XX교육 X기'],
-        ['김철수', '교육', 'XX교육 X기'],
-        ['이영희', '행사', '2026 송년회']
+        ['이름', '동명이인 구분(선택)', '교육/행사', '과정명/행사명'],
+        ['홍길동', '', '교육', 'XX교육 X기'],
+        ['이세인', '키큰', '교육', 'XX교육 X기'],
+        ['이세인', '키작은', '교육', 'XX교육 X기'],
+        ['이영희', '', '행사', '2026 송년회']
       ]);
-      ws['!cols'] = [{ wch: 14 }, { wch: 16 }, { wch: 28 }];
+      ws['!cols'] = [{ wch: 14 }, { wch: 18 }, { wch: 12 }, { wch: 28 }];
       XLSX.utils.book_append_sheet(wb, ws, '명단');
       var help = XLSX.utils.aoa_to_sheet([
         ['작성 방법'],
         ['1. [명단] 시트의 2행부터 한 줄에 한 명씩 적습니다. (예시 줄은 지우고 적으세요)'],
-        ['2. 구분에는 교육 또는 행사 라고 적습니다.'],
-        ['3. 과정명/행사명은 구글 시트 이름과 똑같이 적어야 같은 시트에 들어갑니다. (예: XX교육 X기)'],
-        ['4. 한 파일에 여러 교육·행사를 섞어 적어도 됩니다.'],
-        ['5. QR 만들기 페이지 → 여러 명 한 번에 → 엑셀 올리기'],
+        ['2. 동명이인 구분은 같은 이름이 있을 때만 적습니다. (예: 이세인 / 키큰 → 시트에는 이세인-키큰, 스캔 화면에는 이세인님)'],
+        ['3. 교육/행사 칸에는 교육 또는 행사 라고 적습니다.'],
+        ['4. 과정명/행사명은 구글 시트 이름과 똑같이 적어야 같은 시트에 들어갑니다. (예: XX교육 X기)'],
+        ['5. 한 파일에 여러 교육·행사를 섞어 적어도 됩니다.'],
+        ['6. QR 만들기 페이지 → 여러 명 한 번에 → 엑셀 올리기'],
         ['※ 이름·과정명에 | 기호는 쓸 수 없습니다.']
       ]);
       help['!cols'] = [{ wch: 90 }];
@@ -380,15 +398,19 @@
   function parseRows(rows) {
     var groups = {}, order = [], skipped = [], seen = {};
     rows.forEach(function (r, i) {
-      var name = String(r[0] || '').replace(/\s+/g, ' ').trim();
-      var kind = String(r[1] || '').replace(/\s/g, '');
-      var target = String(r[2] || '').replace(/\s+/g, ' ').trim();
+      // 새 양식: 이름 | 동명이인 구분 | 교육/행사 | 과정명   (예전 3칸 양식: 이름 | 교육/행사 | 과정명 도 읽음)
+      var isKind = function (v) { return /^(교육|행사|edu|event)$/i.test(String(v || '').replace(/\s/g, '')); };
+      var old = isKind(r[1]) && !String(r[3] || '').trim();
+      var tag = old ? '' : r[1];
+      var kind = String((old ? r[1] : r[2]) || '').replace(/\s/g, '');
+      var target = String((old ? r[2] : r[3]) || '').replace(/\s+/g, ' ').trim();
+      var name = withTag(r[0], tag);
       if (!name && !kind && !target) return;
       if (i === 0 && /이름/.test(name)) return;              // 제목 줄
       var line = (i + 1) + '행';
       if (!name) return skipped.push({ name: line, reason: '이름이 비어 있음' });
       var t = /교육|edu/i.test(kind) ? 'edu' : /행사|event/i.test(kind) ? 'event' : '';
-      if (!t) return skipped.push({ name: name + ' (' + line + ')', reason: '구분은 교육 또는 행사로 적어 주세요' });
+      if (!t) return skipped.push({ name: name + ' (' + line + ')', reason: '교육/행사 칸에 교육 또는 행사로 적어 주세요' });
       if (!target) return skipped.push({ name: name + ' (' + line + ')', reason: '과정명/행사명이 비어 있음' });
       if (/\|/.test(name + target)) return skipped.push({ name: name + ' (' + line + ')', reason: '| 기호는 쓸 수 없음' });
       var gk = t + '|' + target, nk = gk + '|' + name.replace(/\s/g, '');
