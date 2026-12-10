@@ -42,6 +42,7 @@
   .bar > div { height: 100%; width: 0; background: #2f6fed; transition: width .2s; }
   .thumbs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; max-height: 360px; overflow: auto; }
   .thumbs img { width: 92px; border: 1px solid #ddd; border-radius: 6px; }
+  .thumb { width: 92px; text-align: center; font-size: 12px; color: #555; word-break: break-all; }
   .warn { color: #8a1c24; font-size: 14px; }
 </style>
 </head>
@@ -234,7 +235,7 @@
     }).catch(err);
   }
 
-  /* QR 이미지: 흰 배경 + 아래에 이름과 과정/행사 */
+  /* QR 이미지: 흰 여백 + QR만 (이름·메모 글자는 넣지 않음) */
   function makeQrCanvas(name, label, text) {
     // qrcode-generator: 크기 자동(0), 한글은 UTF-8로 인코딩
     qrcode.stringToBytes = qrcode.stringToBytesFuncs['UTF-8'];
@@ -242,18 +243,14 @@
     q.addData(text, 'Byte');
     q.make();
     var n = q.getModuleCount();
-    var quiet = 4, cell = Math.max(4, Math.floor(480 / (n + quiet * 2)));
+    var quiet = 4, cell = Math.max(4, Math.floor(560 / (n + quiet * 2)));
     var size = cell * (n + quiet * 2);
-    var W = Math.max(size, 560), H = size + 110;
-    var c = document.createElement('canvas'); c.width = W; c.height = H;
+    var c = document.createElement('canvas'); c.width = size; c.height = size;
     var g = c.getContext('2d');
-    g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
-    var ox = Math.floor((W - size) / 2) + quiet * cell, oy = quiet * cell;
+    g.fillStyle = '#fff'; g.fillRect(0, 0, size, size);
     g.fillStyle = '#000';
-    for (var r = 0; r < n; r++) for (var k = 0; k < n; k++) if (q.isDark(r, k)) g.fillRect(ox + k * cell, oy + r * cell, cell, cell);
-    g.textAlign = 'center';
-    g.font = 'bold 40px sans-serif'; g.fillText(name, W / 2, size + 45);
-    g.font = '26px sans-serif'; g.fillStyle = '#555'; g.fillText(label, W / 2, size + 85);
+    var o = quiet * cell;
+    for (var r = 0; r < n; r++) for (var k = 0; k < n; k++) if (q.isDark(r, k)) g.fillRect(o + k * cell, o + r * cell, cell, cell);
     return c;
   }
 
@@ -451,7 +448,11 @@
           c.toBlob(function (blob) {
             if (!blob) return no(new Error('QR 그림을 만들지 못했습니다.'));
             zip.file(fn + '.jpeg', blob);
-            if (i <= 60) { var im = document.createElement('img'); im.src = c.toDataURL('image/jpeg', 0.6); im.title = it.name; $('bThumbs').appendChild(im); }
+            if (i <= 60) {
+              var fig = document.createElement('div'); fig.className = 'thumb';
+              fig.innerHTML = '<img src="' + c.toDataURL('image/jpeg', 0.6) + '"><div>' + esc(it.name) + '</div>';
+              $('bThumbs').appendChild(fig);
+            }
             setTimeout(next, 0);
           }, 'image/jpeg', 0.92);
         }
