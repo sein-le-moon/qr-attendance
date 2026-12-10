@@ -71,7 +71,7 @@
           <button id="tEvent" onclick="setType('event')">행사</button>
         </div>
         <label id="targetLabel">교육 과정명</label>
-        <input id="mTarget" list="targetList" placeholder="예: 슈퍼바이저3기">
+        <input id="mTarget" list="targetList" placeholder="예: XX교육 X기">
         <datalist id="targetList"></datalist>
         <div id="eduNote" class="muted" style="margin-top:6px">교육 QR은 매주 같은 QR을 씁니다. 수업 날 첫 스캔 때 그 과정의 다음 주차 시트가 자동으로 만들어집니다.</div>
         <div id="eventExtra" class="hidden">
@@ -186,7 +186,7 @@
     $('tEdu').classList.toggle('on', t === 'edu');
     $('tEvent').classList.toggle('on', t === 'event');
     $('targetLabel').textContent = t === 'edu' ? '교육 과정명' : '행사명';
-    $('mTarget').placeholder = t === 'edu' ? '예: 슈퍼바이저3기' : '예: 2026 송년회';
+    $('mTarget').placeholder = t === 'edu' ? '예: XX교육 X기' : '예: 2026 송년회';
     $('eduNote').classList.toggle('hidden', t !== 'edu');
     $('eventExtra').classList.toggle('hidden', t !== 'event');
     var opts = t === 'edu' ? init.courses : init.eventNames;
