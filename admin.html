@@ -289,7 +289,7 @@
     $('stCounts').innerHTML = '출석 <b>' + c['출석'] + '</b> · 지각 <b>' + c['지각'] + '</b> · 결석 <b>' + c['결석'] + '</b> · 미출석 <b>' + c['미출석'] + '</b>';
     $('stRows').innerHTML = s.rows.map(function (r) {
       var done = r.status === '출석' || r.status === '지각';
-      return '<tr><td>' + esc(r.name) + '</td><td>' + esc(r.time ? r.time.slice(11, 16) : '') + '</td>' +
+      return '<tr><td>' + esc(r.name) + '</td><td>' + esc(r.time ? r.time.slice(0, 16) : '') + '</td>' +
         '<td class="s-' + esc(r.status) + '">' + esc(r.status) + '</td>' +
         '<td>' + (done ? '' : '<button class="mini" data-n="' + esc(r.name) + '">출석</button>') + '</td></tr>';
     }).join('');
