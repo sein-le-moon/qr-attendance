@@ -73,7 +73,7 @@
         <label id="targetLabel">교육 과정명</label>
         <input id="mTarget" list="targetList" placeholder="예: XX교육 X기">
         <datalist id="targetList"></datalist>
-        <div id="eduNote" class="muted" style="margin-top:6px">교육 QR은 매주 같은 QR을 씁니다. 수업 날 첫 스캔 때 그 과정의 다음 주차 시트가 자동으로 만들어집니다.</div>
+        <div id="eduNote" class="muted" style="margin-top:6px">교육 QR은 매주 같은 QR을 씁니다. 과정마다 시트 1개에 회원은 줄, 주차는 칸(1주차, 2주차 …)으로 기록되고, 수업 날 첫 스캔 때 다음 주차 칸이 자동으로 생깁니다.</div>
         <div id="eventExtra" class="hidden">
           <label>행사 시작시각 (선택, 새 행사일 때만 적용. 비우면 지각 판정 없음)</label>
           <input id="mStart" type="time">
@@ -129,7 +129,7 @@
 </div>
 
 <script>
-  var init = { courses: [], eventNames: [], sheets: [] }, members = [], type = 'edu', lastQr = null, cur = null;
+  var init = { courses: [], eventNames: [], sessions: [] }, members = [], type = 'edu', lastQr = null, cur = null;
   function $(id) { return document.getElementById(id); }
   function loading(on) { $('loading').classList.toggle('hidden', !on); }
   function err(e) { loading(false); window.alert('오류: ' + (e && e.message ? e.message : e)); }
@@ -269,12 +269,28 @@
   /* ---- 출석 현황 ---- */
   function renderSheets() {
     var box = $('sheetList'); box.innerHTML = '';
-    init.sheets.forEach(function (n) {
-      var b = document.createElement('button'); b.className = 'sheetbtn'; b.textContent = n;
-      b.onclick = function () { loadState(n); };
+    if (init.courses.length) {
+      var h = document.createElement('div'); h.className = 'muted'; h.style.marginTop = '8px';
+      h.textContent = '오늘 교육 출석부 열기 (첫 스캔 전에 수동 출석이 필요할 때)';
+      box.appendChild(h);
+      init.courses.forEach(function (c) {
+        var b = document.createElement('span'); b.className = 'chip'; b.textContent = '+ ' + c + ' 오늘';
+        b.onclick = function () {
+          loading(true);
+          callApi('openToday', [c]).then(function (s) {
+            loading(false); cur = s.sid; renderState(s);
+            callApi('getInitData').then(function (d) { init = d; renderSheets(); });
+          }).catch(err);
+        };
+        box.appendChild(b);
+      });
+    }
+    init.sessions.forEach(function (x) {
+      var b = document.createElement('button'); b.className = 'sheetbtn'; b.textContent = x.label;
+      b.onclick = function () { loadState(x.id); };
       box.appendChild(b);
     });
-    if (!init.sheets.length) box.innerHTML = '<div class="muted" style="margin-top:8px">아직 출석부가 없습니다. 첫 스캔 때 자동으로 생깁니다.</div>';
+    if (!init.sessions.length && !init.courses.length) box.innerHTML = '<div class="muted" style="margin-top:8px">아직 출석부가 없습니다. 첫 스캔 때 자동으로 생깁니다.</div>';
   }
   function loadState(name) {
     if (!name) return;
@@ -283,7 +299,7 @@
   }
   function renderState(s) {
     $('stEmpty').classList.add('hidden'); $('stBox').classList.remove('hidden');
-    $('stTitle').textContent = s.sheetName;
+    $('stTitle').textContent = s.title;
     $('stInfo').textContent = s.startTime ? ('시작 ' + s.startTime + ', ' + s.graceMin + '분 후부터 지각') : '지각 판정 없음';
     var c = s.counts;
     $('stCounts').innerHTML = '출석 <b>' + c['출석'] + '</b> · 지각 <b>' + c['지각'] + '</b> · 결석 <b>' + c['결석'] + '</b> · 미출석 <b>' + c['미출석'] + '</b>';
@@ -303,7 +319,7 @@
     });
   }
   function closeSheet() {
-    if (!cur || !window.confirm(cur + '\n아직 출석하지 않은 사람을 모두 "결석"으로 기록할까요?')) return;
+    if (!cur || !window.confirm($('stTitle').textContent + '\n아직 출석하지 않은 사람을 모두 "결석"으로 기록할까요?')) return;
     loading(true);
     callApi('closeSession', [cur]).then(function (r) { loading(false); renderState(r.state); window.alert(r.closed + '명 결석 처리했습니다.'); }).catch(err);
   }
